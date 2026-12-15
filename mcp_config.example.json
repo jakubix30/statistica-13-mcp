@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "statistica-13": {
+      "command": "D:\\Projects\\statistica-13-mcp\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "statistica_mcp.server"],
+      "env": {
+        "PYTHONPATH": "D:\\Projects\\statistica-13-mcp\\src"
+      }
+    }
+  }
+}
