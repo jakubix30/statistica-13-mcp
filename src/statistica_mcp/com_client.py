@@ -624,6 +624,80 @@ class StatisticaClient:
 
         return self.run(_op)
 
+    def run_descriptive_stats_workbook(
+        self,
+        spreadsheet_name: str | None = None,
+        variables: list[str] | None = None,
+        group_by: str | None = None,
+        visible: bool = True,
+    ) -> dict[str, Any]:
+        """Run native Statistica 13 BasicStatistics (Descriptive Statistics) into a Workbook."""
+
+        def _op():
+            app = self._get_app(connect_if_needed=True)
+            ss = self._resolve_spreadsheet(app, spreadsheet_name)
+            n_vars = int(ss.NumberOfVariables)
+            name_map = {
+                str(ss.VariableName(i)).lower(): i for i in range(1, n_vars + 1)
+            }
+
+            group_idx: int | None = None
+            if group_by:
+                gkey = group_by.strip().lower()
+                if gkey not in name_map:
+                    raise StatisticaCOMError(f"Grouping variable '{group_by}' not found.")
+                group_idx = name_map[gkey]
+
+            if variables:
+                var_indices = []
+                for v in variables:
+                    k = v.strip().lower()
+                    if k not in name_map:
+                        raise StatisticaCOMError(f"Variable '{v}' not found.")
+                    var_indices.append(str(name_map[k]))
+            else:
+                var_indices = [
+                    str(i)
+                    for i in range(1, n_vars + 1)
+                    if i != group_idx and int(ss.VariableType(i)) != 3
+                ]
+
+            if not var_indices:
+                raise StatisticaCOMError("No numeric variables selected for analysis.")
+
+            an = app.Analysis(1301, ss)
+            an.Visible = False
+            if group_idx is not None:
+                an.ByGroupEnabled = True
+                an.ByGroupVariables = str(group_idx)
+                an.ByGroupAccumulateTabularResults = True
+            an.Dialog.Statistics = 0
+            an.Run()
+            an.Dialog.Variables = " ".join(var_indices)
+            out = an.Dialog.Summary
+            routed = an.RouteOutput(out)
+            if routed is not None:
+                try:
+                    routed.Visible = visible
+                except pywintypes.com_error:
+                    pass
+            wb_name = None
+            try:
+                if app.ActiveWorkbook is not None:
+                    wb_name = str(app.ActiveWorkbook.Name)
+            except pywintypes.com_error:
+                pass
+            an.Close()
+            return {
+                "spreadsheet": str(ss.Name),
+                "workbook": wb_name,
+                "group_by": group_by,
+                "variables": var_indices,
+                "open_workbooks": int(app.Workbooks.Count),
+            }
+
+        return self.run(_op)
+
     # ------------------------------------------------------------------
     # SVB Macros & Expressions
     # ------------------------------------------------------------------

@@ -179,6 +179,22 @@ def compute_descriptive_stats(
 
 
 @mcp.tool()
+def run_descriptive_stats_workbook(
+    spreadsheet_name: str | None = None,
+    variables: list[str] | None = None,
+    group_by: str | None = None,
+    visible: bool = True,
+) -> dict[str, Any]:
+    """Run native Statistica 13 Descriptive Statistics (scBasicStatistics) and route output to a Workbook."""
+    return _client.run_descriptive_stats_workbook(
+        spreadsheet_name=spreadsheet_name,
+        variables=variables,
+        group_by=group_by,
+        visible=visible,
+    )
+
+
+@mcp.tool()
 def run_svb_macro(code: str, visible: bool = False) -> dict[str, Any]:
     """Execute Statistica Visual Basic (SVB) macro code inside Statistica 13."""
     return _client.run_svb_macro(code=code, visible=visible)
