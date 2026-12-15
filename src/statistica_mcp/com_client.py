@@ -509,21 +509,55 @@ class StatisticaClient:
         self,
         spreadsheet_name: str | None = None,
         variables: list[str] | None = None,
+        group_by: str | None = None,
     ) -> dict[str, Any]:
-        """Compute descriptive statistics for numeric variables in a spreadsheet."""
+        """Compute descriptive statistics for numeric variables, optionally grouped."""
         import math
+
+        def _calc_stats(vals: list[float], missing: int) -> dict[str, Any]:
+            if not vals:
+                return {"valid_n": 0, "missing_n": missing}
+            vals_sorted = sorted(vals)
+            n = len(vals)
+            mean = sum(vals) / n
+            var = sum((x - mean) ** 2 for x in vals) / (n - 1) if n > 1 else 0.0
+            std = math.sqrt(var)
+            mid = n // 2
+            median = (
+                vals_sorted[mid]
+                if n % 2 == 1
+                else (vals_sorted[mid - 1] + vals_sorted[mid]) / 2.0
+            )
+            return {
+                "valid_n": n,
+                "missing_n": missing,
+                "mean": mean,
+                "std_dev": std,
+                "variance": var,
+                "min": vals_sorted[0],
+                "median": median,
+                "max": vals_sorted[-1],
+            }
 
         def _op():
             app = self._get_app(connect_if_needed=True)
             ss = self._resolve_spreadsheet(app, spreadsheet_name)
             n_cases = int(ss.NumberOfCases)
             n_vars = int(ss.NumberOfVariables)
+            name_map = {
+                str(ss.VariableName(i)).lower(): i for i in range(1, n_vars + 1)
+            }
+
+            group_idx: int | None = None
+            group_name: str | None = None
+            if group_by:
+                gkey = group_by.strip().lower()
+                if gkey not in name_map:
+                    raise StatisticaCOMError(f"Grouping variable '{group_by}' not found.")
+                group_idx = name_map[gkey]
+                group_name = str(ss.VariableName(group_idx))
 
             if variables:
-                name_map = {
-                    str(ss.VariableName(i)).lower(): i
-                    for i in range(1, n_vars + 1)
-                }
                 indices = []
                 for v in variables:
                     k = v.strip().lower()
@@ -531,50 +565,61 @@ class StatisticaClient:
                         raise StatisticaCOMError(f"Variable '{v}' not found.")
                     indices.append(name_map[k])
             else:
-                indices = list(range(1, n_vars + 1))
+                indices = [i for i in range(1, n_vars + 1) if i != group_idx]
 
-            stats_out: dict[str, Any] = {}
-            for v_idx in indices:
-                v_name = str(ss.VariableName(v_idx))
+            def _read_cell(c: int, v_idx: int) -> Any:
                 if int(ss.VariableType(v_idx)) == 3:
-                    continue
-                vals: list[float] = []
-                missing = 0
-                for c in range(1, n_cases + 1):
+                    txt = str(ss.Text(c, v_idx))
+                    return txt if txt != "" else None
+                raw = ss.Value(c, v_idx)
+                return None if app.IsNAN(raw) else raw
+
+            if group_idx is None:
+                stats_out: dict[str, Any] = {}
+                for v_idx in indices:
+                    if int(ss.VariableType(v_idx)) == 3:
+                        continue
+                    v_name = str(ss.VariableName(v_idx))
+                    vals: list[float] = []
+                    missing = 0
+                    for c in range(1, n_cases + 1):
+                        val = ss.Value(c, v_idx)
+                        if app.IsNAN(val):
+                            missing += 1
+                        else:
+                            vals.append(float(val))
+                    stats_out[v_name] = _calc_stats(vals, missing)
+                return {
+                    "spreadsheet": str(ss.Name),
+                    "cases": n_cases,
+                    "statistics": stats_out,
+                }
+
+            groups: dict[str, dict[int, tuple[list[float], int]]] = {}
+            for c in range(1, n_cases + 1):
+                gval = _read_cell(c, group_idx)
+                glabel = "<missing>" if gval is None else str(gval)
+                if glabel not in groups:
+                    groups[glabel] = {v_idx: ([], 0) for v_idx in indices if int(ss.VariableType(v_idx)) != 3}
+                for v_idx, (vals, missing) in groups[glabel].items():
                     val = ss.Value(c, v_idx)
                     if app.IsNAN(val):
-                        missing += 1
+                        groups[glabel][v_idx] = (vals, missing + 1)
                     else:
                         vals.append(float(val))
-                if not vals:
-                    stats_out[v_name] = {"valid_n": 0, "missing_n": missing}
-                    continue
-                vals_sorted = sorted(vals)
-                n = len(vals)
-                mean = sum(vals) / n
-                var = sum((x - mean) ** 2 for x in vals) / (n - 1) if n > 1 else 0.0
-                std = math.sqrt(var)
-                mid = n // 2
-                median = (
-                    vals_sorted[mid]
-                    if n % 2 == 1
-                    else (vals_sorted[mid - 1] + vals_sorted[mid]) / 2.0
-                )
-                stats_out[v_name] = {
-                    "valid_n": n,
-                    "missing_n": missing,
-                    "mean": mean,
-                    "std_dev": std,
-                    "variance": var,
-                    "min": vals_sorted[0],
-                    "median": median,
-                    "max": vals_sorted[-1],
+
+            grouped_out: dict[str, dict[str, Any]] = {}
+            for glabel, vmap in groups.items():
+                grouped_out[glabel] = {
+                    str(ss.VariableName(v_idx)): _calc_stats(vals, missing)
+                    for v_idx, (vals, missing) in vmap.items()
                 }
 
             return {
                 "spreadsheet": str(ss.Name),
                 "cases": n_cases,
-                "statistics": stats_out,
+                "group_by": group_name,
+                "groups": grouped_out,
             }
 
         return self.run(_op)

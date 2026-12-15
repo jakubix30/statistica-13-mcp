@@ -168,11 +168,13 @@ def create_analysis(
 def compute_descriptive_stats(
     spreadsheet_name: str | None = None,
     variables: list[str] | None = None,
+    group_by: str | None = None,
 ) -> dict[str, Any]:
-    """Compute descriptive statistics (valid_n, missing_n, mean, std_dev, min, median, max)."""
+    """Compute descriptive statistics (valid_n, missing_n, mean, std_dev, min, median, max), optionally grouped."""
     return _client.compute_descriptive_stats(
         spreadsheet_name=spreadsheet_name,
         variables=variables,
+        group_by=group_by,
     )
 
 
