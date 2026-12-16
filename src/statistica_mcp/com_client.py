@@ -698,6 +698,152 @@ class StatisticaClient:
 
         return self.run(_op)
 
+    def _resolve_var_indices(
+        self, ss: Any, variables: list[str] | None, *, exclude_idx: int | None = None
+    ) -> list[str]:
+        n_vars = int(ss.NumberOfVariables)
+        name_map = {str(ss.VariableName(i)).lower(): i for i in range(1, n_vars + 1)}
+        if variables:
+            out = []
+            for v in variables:
+                k = v.strip().lower()
+                if k not in name_map:
+                    raise StatisticaCOMError(f"Variable '{v}' not found.")
+                out.append(str(name_map[k]))
+            return out
+        return [
+            str(i)
+            for i in range(1, n_vars + 1)
+            if i != exclude_idx and int(ss.VariableType(i)) != 3
+        ]
+
+    def _route_and_capture_wb(
+        self, app: Any, an: Any, out: Any, visible: bool
+    ) -> str | None:
+        routed = an.RouteOutput(out)
+        if routed is not None:
+            try:
+                routed.Visible = visible
+            except pywintypes.com_error:
+                pass
+        try:
+            if app.ActiveWorkbook is not None:
+                return str(app.ActiveWorkbook.Name)
+        except pywintypes.com_error:
+            pass
+        return None
+
+    def run_normality_test(
+        self,
+        spreadsheet_name: str | None = None,
+        variables: list[str] | None = None,
+        shapiro_wilk: bool = True,
+        ks_test: bool = True,
+        lilliefors: bool = True,
+        visible: bool = True,
+    ) -> dict[str, Any]:
+        """Run Frequency Tables normality tests (Shapiro-Wilk, K-S, Lilliefors) into a Workbook."""
+
+        def _op():
+            app = self._get_app(connect_if_needed=True)
+            ss = self._resolve_spreadsheet(app, spreadsheet_name)
+            var_indices = self._resolve_var_indices(ss, variables)
+            if not var_indices:
+                raise StatisticaCOMError("No numeric variables selected.")
+            an = app.Analysis(1301, ss)
+            an.Visible = False
+            an.Dialog.Statistics = 9
+            an.Run()
+            an.Dialog.Variables = " ".join(var_indices)
+            an.Dialog.KSTestMeanStddvKnown = ks_test
+            an.Dialog.LillieforsTest = lilliefors
+            an.Dialog.ShapiroWilkWTest = shapiro_wilk
+            wb_name = self._route_and_capture_wb(
+                app, an, an.Dialog.TestsForNormality, visible
+            )
+            an.Close()
+            return {"spreadsheet": str(ss.Name), "workbook": wb_name, "variables": var_indices}
+
+        return self.run(_op)
+
+    def run_ttest_one_sample(
+        self,
+        constant: float,
+        spreadsheet_name: str | None = None,
+        variables: list[str] | None = None,
+        visible: bool = True,
+    ) -> dict[str, Any]:
+        """Run single-sample t-test against a constant into a Workbook."""
+
+        def _op():
+            app = self._get_app(connect_if_needed=True)
+            ss = self._resolve_spreadsheet(app, spreadsheet_name)
+            var_indices = self._resolve_var_indices(ss, variables)
+            if not var_indices:
+                raise StatisticaCOMError("No numeric variables selected.")
+            an = app.Analysis(1301, ss)
+            an.Visible = False
+            an.Dialog.Statistics = 6
+            an.Run()
+            an.Dialog.Variables = " ".join(var_indices)
+            an.Dialog.TestMeansAgainstConstant = True
+            an.Dialog.Constant = float(constant)
+            wb_name = self._route_and_capture_wb(app, an, an.Dialog.TTests, visible)
+            an.Close()
+            return {
+                "spreadsheet": str(ss.Name),
+                "workbook": wb_name,
+                "constant": float(constant),
+                "variables": var_indices,
+            }
+
+        return self.run(_op)
+
+    def run_ttest_independent(
+        self,
+        dependent_var: str,
+        grouping_var: str,
+        spreadsheet_name: str | None = None,
+        separate_variance: bool = False,
+        levene: bool = True,
+        brown_forsythe: bool = True,
+        normality_plots: bool = False,
+        box_whisker_plot: bool = False,
+        visible: bool = True,
+    ) -> dict[str, Any]:
+        """Run independent-samples t-test by groups (with optional Levene/B-F, normality & box plots)."""
+
+        def _op():
+            app = self._get_app(connect_if_needed=True)
+            ss = self._resolve_spreadsheet(app, spreadsheet_name)
+            dep_idx = self._resolve_var_indices(ss, [dependent_var])[0]
+            grp_idx = self._resolve_var_indices(ss, [grouping_var])[0]
+            an = app.Analysis(1301, ss)
+            an.Visible = False
+            an.Dialog.Statistics = 3
+            an.Run()
+            an.Dialog.Variables = f"{dep_idx} | {grp_idx}"
+            an.Dialog.Levene = levene
+            an.Dialog.BrownForsythe = brown_forsythe
+            an.Dialog.TTestWithSeparateVarianceEstimates = separate_variance
+            wb_name = self._route_and_capture_wb(app, an, an.Dialog.Summary, visible)
+            if normality_plots:
+                self._route_and_capture_wb(
+                    app, an, an.Dialog.CategorizedNormalProbabilityPlot, visible
+                )
+            if box_whisker_plot:
+                self._route_and_capture_wb(app, an, an.Dialog.BoxWhiskerPlot, visible)
+            an.Close()
+            return {
+                "spreadsheet": str(ss.Name),
+                "workbook": wb_name,
+                "dependent_var": dependent_var,
+                "grouping_var": grouping_var,
+                "separate_variance": separate_variance,
+            }
+
+        return self.run(_op)
+
     # ------------------------------------------------------------------
     # SVB Macros & Expressions
     # ------------------------------------------------------------------

@@ -195,6 +195,68 @@ def run_descriptive_stats_workbook(
 
 
 @mcp.tool()
+def run_normality_test(
+    spreadsheet_name: str | None = None,
+    variables: list[str] | None = None,
+    shapiro_wilk: bool = True,
+    ks_test: bool = True,
+    lilliefors: bool = True,
+    visible: bool = True,
+) -> dict[str, Any]:
+    """Run Frequency Tables normality tests (Shapiro-Wilk, K-S, Lilliefors) into a Workbook."""
+    return _client.run_normality_test(
+        spreadsheet_name=spreadsheet_name,
+        variables=variables,
+        shapiro_wilk=shapiro_wilk,
+        ks_test=ks_test,
+        lilliefors=lilliefors,
+        visible=visible,
+    )
+
+
+@mcp.tool()
+def run_ttest_one_sample(
+    constant: float,
+    spreadsheet_name: str | None = None,
+    variables: list[str] | None = None,
+    visible: bool = True,
+) -> dict[str, Any]:
+    """Run single-sample t-test against a constant into a Workbook."""
+    return _client.run_ttest_one_sample(
+        constant=constant,
+        spreadsheet_name=spreadsheet_name,
+        variables=variables,
+        visible=visible,
+    )
+
+
+@mcp.tool()
+def run_ttest_independent(
+    dependent_var: str,
+    grouping_var: str,
+    spreadsheet_name: str | None = None,
+    separate_variance: bool = False,
+    levene: bool = True,
+    brown_forsythe: bool = True,
+    normality_plots: bool = False,
+    box_whisker_plot: bool = False,
+    visible: bool = True,
+) -> dict[str, Any]:
+    """Run independent-samples t-test by groups (with Levene/Brown-Forsythe, normality & box plots)."""
+    return _client.run_ttest_independent(
+        dependent_var=dependent_var,
+        grouping_var=grouping_var,
+        spreadsheet_name=spreadsheet_name,
+        separate_variance=separate_variance,
+        levene=levene,
+        brown_forsythe=brown_forsythe,
+        normality_plots=normality_plots,
+        box_whisker_plot=box_whisker_plot,
+        visible=visible,
+    )
+
+
+@mcp.tool()
 def run_svb_macro(code: str, visible: bool = False) -> dict[str, Any]:
     """Execute Statistica Visual Basic (SVB) macro code inside Statistica 13."""
     return _client.run_svb_macro(code=code, visible=visible)
