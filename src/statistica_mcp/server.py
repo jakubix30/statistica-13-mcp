@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 
 from .com_client import StatisticaClient
 from .constants import ANALYSIS_MODULES, FILE_FORMATS
+from .prob_calc import run_probability_calculator as _run_prob_calc
 
 mcp = FastMCP(
     name="statistica-13-mcp",
@@ -257,6 +258,56 @@ def run_ttest_independent(
 
 
 @mcp.tool()
+def run_correlation_matrix(
+    var_list1: list[str],
+    var_list2: list[str] | None = None,
+    spreadsheet_name: str | None = None,
+    group_by: str | None = None,
+    detailed: bool = True,
+    scatterplot_2d: bool = True,
+    visible: bool = True,
+) -> dict[str, Any]:
+    """Run Correlation Matrix (scBasicStatistics, Statistics=1) with optional 2D scatterplot."""
+    return _client.run_correlation_matrix(
+        var_list1=var_list1,
+        var_list2=var_list2,
+        spreadsheet_name=spreadsheet_name,
+        group_by=group_by,
+        detailed=detailed,
+        scatterplot_2d=scatterplot_2d,
+        visible=visible,
+    )
+
+
+@mcp.tool()
+def run_multiple_regression(
+    dependent_var: str,
+    independent_vars: list[str],
+    spreadsheet_name: str | None = None,
+    group_by: str | None = None,
+    summary: bool = True,
+    redundancy: bool = False,
+    normal_plot_residuals: bool = False,
+    residuals_vs_predicted: bool = False,
+    residuals_summary: bool = False,
+    visible: bool = True,
+) -> dict[str, Any]:
+    """Run Multiple Regression (scMultipleRegression=1701) with summary, redundancy & residual plots."""
+    return _client.run_multiple_regression(
+        dependent_var=dependent_var,
+        independent_vars=independent_vars,
+        spreadsheet_name=spreadsheet_name,
+        group_by=group_by,
+        summary=summary,
+        redundancy=redundancy,
+        normal_plot_residuals=normal_plot_residuals,
+        residuals_vs_predicted=residuals_vs_predicted,
+        residuals_summary=residuals_summary,
+        visible=visible,
+    )
+
+
+@mcp.tool()
 def run_svb_macro(code: str, visible: bool = False) -> dict[str, Any]:
     """Execute Statistica Visual Basic (SVB) macro code inside Statistica 13."""
     return _client.run_svb_macro(code=code, visible=visible)
@@ -306,6 +357,46 @@ def save_workbook(
 def list_supported_formats() -> dict[str, int]:
     """List supported Statistica 13 file formats and their COM FileFormat codes."""
     return FILE_FORMATS
+
+
+@mcp.tool()
+def run_probability_calculator(
+    distribution: str = "t",
+    x: float | str | None = None,
+    p: float | str | None = None,
+    param1: float | str | None = None,
+    param2: float | str | None = None,
+    param3: float | str | None = None,
+    compute_x_from_p: bool = False,
+    two_tailed: bool = False,
+    one_minus_p: bool = False,
+    fixed_scaling: bool | None = None,
+    send_to_report: bool = False,
+    create_graph: bool = False,
+    screenshot_path: str | None = None,
+    close_after: bool = False,
+) -> dict[str, Any]:
+    """Open and automate Statistica 13 Probability Calculator (WM_COMMAND 10338).
+
+    By default leaves the dialog open (close_after=False) so results are visible in the UI.
+    Optionally captures a PNG screenshot of the dialog window to screenshot_path.
+    """
+    return _run_prob_calc(
+        distribution=distribution,
+        x=x,
+        p=p,
+        param1=param1,
+        param2=param2,
+        param3=param3,
+        compute_x_from_p=compute_x_from_p,
+        two_tailed=two_tailed,
+        one_minus_p=one_minus_p,
+        fixed_scaling=fixed_scaling,
+        send_to_report=send_to_report,
+        create_graph=create_graph,
+        screenshot_path=screenshot_path,
+        close_after=close_after,
+    )
 
 
 def main() -> None:

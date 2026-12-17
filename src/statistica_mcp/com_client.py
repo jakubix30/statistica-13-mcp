@@ -844,6 +844,114 @@ class StatisticaClient:
 
         return self.run(_op)
 
+    def run_correlation_matrix(
+        self,
+        var_list1: list[str],
+        var_list2: list[str] | None = None,
+        spreadsheet_name: str | None = None,
+        group_by: str | None = None,
+        detailed: bool = True,
+        scatterplot_2d: bool = True,
+        visible: bool = True,
+    ) -> dict[str, Any]:
+        """Run Correlation Matrix (scBasicStatistics, Statistics=1) with optional 2D scatterplot."""
+
+        def _op():
+            app = self._get_app(connect_if_needed=True)
+            ss = self._resolve_spreadsheet(app, spreadsheet_name)
+            idx1 = self._resolve_var_indices(ss, var_list1)
+            idx2 = self._resolve_var_indices(ss, var_list2) if var_list2 else []
+            an = app.Analysis(1301, ss)
+            an.Visible = False
+            if group_by:
+                grp_idx = self._resolve_var_indices(ss, [group_by])[0]
+                an.ByGroupEnabled = True
+                an.ByGroupVariables = grp_idx
+                an.ByGroupAccumulateTabularResults = True
+            an.Dialog.Statistics = 1
+            an.Run()
+            if idx2:
+                an.Dialog.TwoVariablesLists = f"{' '.join(idx1)} | {' '.join(idx2)}"
+            else:
+                an.Dialog.VariableList = " ".join(idx1)
+            an.Dialog.DetailedTableOfResults = detailed
+            wb_name = self._route_and_capture_wb(app, an, an.Dialog.Summary, visible)
+            if scatterplot_2d:
+                self._route_and_capture_wb(app, an, an.Dialog.Scatterplot2D, visible)
+            an.Close()
+            return {
+                "spreadsheet": str(ss.Name),
+                "workbook": wb_name,
+                "var_list1": var_list1,
+                "var_list2": var_list2,
+                "group_by": group_by,
+            }
+
+        return self.run(_op)
+
+    def run_multiple_regression(
+        self,
+        dependent_var: str,
+        independent_vars: list[str],
+        spreadsheet_name: str | None = None,
+        group_by: str | None = None,
+        summary: bool = True,
+        redundancy: bool = False,
+        normal_plot_residuals: bool = False,
+        residuals_vs_predicted: bool = False,
+        residuals_summary: bool = False,
+        visible: bool = True,
+    ) -> dict[str, Any]:
+        """Run Multiple Regression (scMultipleRegression=1701) with summary, redundancy & residual plots."""
+
+        def _op():
+            app = self._get_app(connect_if_needed=True)
+            ss = self._resolve_spreadsheet(app, spreadsheet_name)
+            dep_idx = self._resolve_var_indices(ss, [dependent_var])[0]
+            ind_idx = self._resolve_var_indices(ss, independent_vars)
+            an = app.Analysis(1701, ss)
+            an.Visible = False
+            if group_by:
+                grp_idx = self._resolve_var_indices(ss, [group_by])[0]
+                an.ByGroupEnabled = True
+                an.ByGroupVariables = grp_idx
+                an.ByGroupAccumulateTabularResults = True
+            an.Dialog.Variables = f"{dep_idx} | {' '.join(ind_idx)}"
+            an.Run()
+            wb_name = None
+            if summary:
+                wb_name = self._route_and_capture_wb(
+                    app, an, an.Dialog.Summary, visible
+                )
+            if redundancy:
+                wb_name = self._route_and_capture_wb(
+                    app, an, an.Dialog.Redundancy, visible
+                ) or wb_name
+            if normal_plot_residuals or residuals_vs_predicted or residuals_summary:
+                an.Dialog.ResidualAnalysis()
+                if residuals_summary:
+                    self._route_and_capture_wb(
+                        app, an, an.Dialog.ResidualsAndPredicted, visible
+                    )
+                if normal_plot_residuals:
+                    self._route_and_capture_wb(
+                        app, an, an.Dialog.NormalPlotOfResiduals, visible
+                    )
+                if residuals_vs_predicted:
+                    self._route_and_capture_wb(
+                        app, an, an.Dialog.ScatterplotOfPredictedVsResiduals, visible
+                    )
+            an.Close()
+            return {
+                "spreadsheet": str(ss.Name),
+                "workbook": wb_name,
+                "dependent_var": dependent_var,
+                "independent_vars": independent_vars,
+                "group_by": group_by,
+            }
+
+        return self.run(_op)
+
     # ------------------------------------------------------------------
     # SVB Macros & Expressions
     # ------------------------------------------------------------------
